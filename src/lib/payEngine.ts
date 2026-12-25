@@ -176,6 +176,85 @@ export function calculateMonthlyExpenseTotal(expenses: RecurringExpense[]): numb
   );
 }
 
+export interface BreakEvenResult {
+  avgMonthHours: number; // Weekly hours needed assuming 52/12 (~4.33) paychecks/month
+  fourWeekMonthHours: number; // Weekly hours needed on a strict 4-paycheck month (true worst-case)
+  avgMonthRequiresOt: boolean;
+  fourWeekRequiresOt: boolean;
+  weeklyTargetAvg: number;
+  weeklyTargetFourWeek: number;
+  fortyHourNetWeekly: number;
+  fortyHourNetFourWeekMonth: number;
+  fortyHourNetAvgMonth: number;
+}
+
+/**
+ * Solves exact minimum weekly hours needed to cover monthly expenses using real progressive taxes
+ * at that lower income level (assuming straight-time only up to weeklyOtThreshold, with OT only if > 40h).
+ * Never uses the inflated 55h blended OT rate!
+ */
+export function calculateBreakEvenHours(params: {
+  monthlyExpenses: number;
+  baseRate: number;
+  schedule: WeeklySchedule;
+  taxProfile: TaxProfile;
+}): BreakEvenResult {
+  const { monthlyExpenses, baseRate, schedule, taxProfile } = params;
+  const weeklyCap = schedule.weeklyOtThreshold || 40;
+  const otMult = schedule.otMultiplier || 1.5;
+
+  const netAtHours = (hours: number): number => {
+    if (hours <= 0) return 0;
+    const reg = Math.min(hours, weeklyCap);
+    const ot = Math.max(0, hours - weeklyCap);
+    const regPay = roundCents(reg * baseRate);
+    const otPay = roundCents(ot * baseRate * otMult);
+    return calculatePaycheckTaxes(
+      {
+        grossPay: roundCents(regPay + otPay),
+        regularHours: reg,
+        overtimeHours: ot,
+        regularPay: regPay,
+        overtimePay: otPay,
+      },
+      taxProfile
+    ).netPay;
+  };
+
+  const solveTarget = (weeklyNetTarget: number): number => {
+    if (weeklyNetTarget <= 0 || baseRate <= 0) return 0;
+    let lo = 0;
+    let hi = 120;
+    for (let i = 0; i < 40; i++) {
+      const mid = (lo + hi) / 2;
+      if (netAtHours(mid) >= weeklyNetTarget) {
+        hi = mid;
+      } else {
+        lo = mid;
+      }
+    }
+    return roundCents(hi);
+  };
+
+  const weeklyTargetAvg = roundCents((monthlyExpenses * 12) / 52);
+  const weeklyTargetFourWeek = roundCents(monthlyExpenses / 4);
+  const avgMonthHours = solveTarget(weeklyTargetAvg);
+  const fourWeekMonthHours = solveTarget(weeklyTargetFourWeek);
+  const fortyHourNetWeekly = netAtHours(weeklyCap);
+
+  return {
+    avgMonthHours,
+    fourWeekMonthHours,
+    avgMonthRequiresOt: avgMonthHours > weeklyCap,
+    fourWeekRequiresOt: fourWeekMonthHours > weeklyCap,
+    weeklyTargetAvg,
+    weeklyTargetFourWeek,
+    fortyHourNetWeekly,
+    fortyHourNetFourWeekMonth: roundCents(fortyHourNetWeekly * 4),
+    fortyHourNetAvgMonth: roundCents((fortyHourNetWeekly * 52) / 12),
+  };
+}
+
 function parseIsoDate(iso: string): Date {
   return new Date(`${iso}T12:00:00`);
 }

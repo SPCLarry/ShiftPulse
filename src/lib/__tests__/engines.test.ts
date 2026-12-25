@@ -8,7 +8,11 @@ import {
 } from '../pdfParser';
 import { createDefaultAppState, createPresetSchedules } from '../defaults';
 import { calculatePaycheckTaxes } from '../taxEngine';
-import { calculatePeriodProjection, calculateWeeklyHoursBreakdown } from '../payEngine';
+import {
+  calculateBreakEvenHours,
+  calculatePeriodProjection,
+  calculateWeeklyHoursBreakdown,
+} from '../payEngine';
 import { calculateBonusForEarnedYear } from '../bonusEngine';
 import { createBackupJson, parseBackupJson } from '../storage';
 
@@ -236,6 +240,29 @@ describe('Shift Schedule, Daily/Weekly OT, Bonus Tiers, Projections & Backup', (
     expect(withBonus.totalNetPay).toBeGreaterThan(withoutBonus.totalNetPay);
     expect(withBonus.monthlyTimeline).toHaveLength(12);
     expect(withBonus.monthlyTimeline[3].grossBonus).toBeGreaterThan(0); // April
+  });
+
+  it('solves true worst-case straight-time break-even hours with progressive taxes (no OT inflation)', () => {
+    const state = createDefaultAppState();
+    const res = calculateBreakEvenHours({
+      monthlyExpenses: 2800,
+      baseRate: 26,
+      schedule: state.schedule,
+      taxProfile: state.taxProfile,
+    });
+
+    // Avg month ($646.15/wk): ~30.3h straight time, no OT needed
+    expect(res.avgMonthHours).toBeGreaterThan(30);
+    expect(res.avgMonthHours).toBeLessThan(31);
+    expect(res.avgMonthRequiresOt).toBe(false);
+
+    // Strict 4-paycheck month ($700/wk): ~33.1h straight time, still no OT needed
+    expect(res.fourWeekMonthHours).toBeGreaterThan(32.5);
+    expect(res.fourWeekMonthHours).toBeLessThan(33.5);
+    expect(res.fourWeekRequiresOt).toBe(false);
+
+    // 40h straight-time paycheck is well above $700/wk
+    expect(res.fortyHourNetWeekly).toBeCloseTo(836.56, 2);
   });
 
   it('round-trips full backup JSON export and import safely', () => {

@@ -27,6 +27,7 @@ import {
   SavingsGoal,
 } from '../types';
 import {
+  calculateBreakEvenHours,
   calculateMonthlyExpenseTotal,
   calculatePeriodProjection,
   calculateWeeklyPaycheck,
@@ -143,9 +144,16 @@ export const BudgetView: React.FC<BudgetViewProps> = ({
   const savingsRateRegular =
     monthlyNetRegular > 0 ? (monthlySavingsRegular / monthlyNetRegular) * 100 : 0;
 
-  const netHourly = weeklyPay.totalHours > 0 ? weeklyPay.netPay / weeklyPay.totalHours : 0;
-  const weeklyHoursForBills =
-    netHourly > 0 ? (monthlyExpenses * 12) / 52 / netHourly : 0;
+  const breakEven = useMemo(
+    () =>
+      calculateBreakEvenHours({
+        monthlyExpenses,
+        baseRate: state.settings.baseHourlyRate,
+        schedule: state.schedule,
+        taxProfile: state.taxProfile,
+      }),
+    [monthlyExpenses, state.settings.baseHourlyRate, state.schedule, state.taxProfile]
+  );
 
   // Group expenses by category for pie chart
   const categoryData = useMemo(() => {
@@ -268,15 +276,15 @@ export const BudgetView: React.FC<BudgetViewProps> = ({
 
         <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
           <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>Break-Even Hours</span>
+            <span>Break-Even (No OT)</span>
             <Target className="h-4 w-4 text-cyan-400" />
           </div>
           <p className="mt-2 text-2xl font-bold text-cyan-300 tabular-nums">
-            {formatHours(weeklyHoursForBills)}
+            {formatHours(breakEven.fourWeekMonthHours)}
             <span className="text-sm font-normal text-slate-400">/wk</span>
           </p>
           <p className="text-xs text-slate-400 tabular-nums">
-            Out of {formatHours(weeklyPay.totalHours)} scheduled
+            4-check mo · {formatHours(breakEven.avgMonthHours)}/wk avg mo
           </p>
         </div>
       </div>

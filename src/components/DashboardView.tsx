@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { AppState, DAYS_ORDER, DAY_LABELS, ImportResult, Paystub } from '../types';
 import {
+  calculateBreakEvenHours,
   calculateMonthlyExpenseTotal,
   calculatePeriodProjection,
   calculateWeeklyPaycheck,
@@ -139,8 +140,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const latestStub = paystubs[0];
   const effectiveNetHourly =
     weeklyPay.totalHours > 0 ? weeklyPay.netPay / weeklyPay.totalHours : 0;
-  const weeklyHoursToCoverBills =
-    effectiveNetHourly > 0 ? (monthlyExpenses * 12) / 52 / effectiveNetHourly : 0;
+  const breakEven = useMemo(
+    () =>
+      calculateBreakEvenHours({
+        monthlyExpenses,
+        baseRate: settings.baseHourlyRate,
+        schedule,
+        taxProfile,
+      }),
+    [monthlyExpenses, settings.baseHourlyRate, schedule, taxProfile]
+  );
 
   return (
     <div className="space-y-6">
@@ -520,9 +529,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </div>
                 <div className="space-y-1.5 border-t border-slate-800 pt-2.5 text-xs">
                   <div className="flex justify-between">
-                    <span className="text-slate-400">Hours/wk to cover bills</span>
+                    <span className="text-slate-400">Break-even (4-check mo, no OT)</span>
                     <span className="font-semibold text-slate-100 tabular-nums">
-                      {monthlyExpenses > 0 ? formatHours(weeklyHoursToCoverBills) : 'Add expenses'}
+                      {monthlyExpenses > 0
+                        ? `${formatHours(breakEven.fourWeekMonthHours)} (${formatHours(breakEven.avgMonthHours)} avg)`
+                        : 'Add expenses'}
                     </span>
                   </div>
                   <div className="flex justify-between">
